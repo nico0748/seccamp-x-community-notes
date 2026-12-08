@@ -16,12 +16,16 @@ c = t[~t["noteId"].isin(done)][["noteId", "投稿URL", "抽出元", "話題", "�
 for m in MANUAL:
     c[m] = ""
 out = d / "checklist_types.csv"
-if out.exists():
+if out.exists():  # 一度作った表の行と並びは変えない（作業中のファイルとずれないように）
+    keep = pd.read_csv(out, dtype=str)["noteId"]
+    c = t.set_index("noteId").loc[keep].reset_index()[["noteId", "投稿URL", "抽出元", "話題", "主な型", "補助の型", "政治"]].copy()
+    for m in MANUAL:
+        c[m] = ""
     prev = pd.read_csv(out, dtype=str).fillna("").set_index("noteId")
     for m in MANUAL:
         c[m] = c["noteId"].map(prev[m]).fillna("")
 c.to_csv(out, index=False, encoding="utf-8-sig")
-print(len(t), "件のうち確認済みで除いたもの", len(t) - len(c), "→", len(c), "件")
+print("checklist_types.csv:", len(c), "件")
 
 # 埋まった行だけを集計して summary.md に反映する（analyze.py の後に実行する）
 filled = c[c["元の投稿か引用か"] != ""]

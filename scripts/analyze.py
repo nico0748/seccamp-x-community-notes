@@ -228,22 +228,28 @@ if len(done):
     L.append(f"\n## 手作業確認の結果（{len(done)} 件、元の投稿を開いて確認）\n")
     vis = done[done["元の投稿か引用か"] != "削除・非公開"]
     L.append("- 元の投稿か引用か: " + "、".join(f"{k} {v}" for k, v in done["元の投稿か引用か"].value_counts().items()))
+    first = done["話題"].str.split("・").str[0]
+    dl = (done["元の投稿か引用か"] == "削除・非公開").groupby(first).agg(["sum", "count"])
+    L.append("- 削除・非公開の割合（話題の先頭で分類）: " + "、".join(f"{k} {int(r['sum'])}/{int(r['count'])}" for k, r in dl.iterrows()))
+    isdel = done["元の投稿か引用か"] == "削除・非公開"
+    L.append("- 削除・非公開の割合（その話題を含むもの。複数の話題に入るノートは重ねて数える）: " + "、".join(
+        f"{t} {int((isdel & done['話題'].str.contains(t)).sum())}/{int(done['話題'].str.contains(t).sum())}" for t in topic_cols))
     L.append(f"- 以下は確認できた {len(vis)} 件について")
     L.append("- 動画の有無: " + "、".join(f"{k} {v}" for k, v in vis["動画の有無"].value_counts().items()))
     L.append("- 動画の言語と字幕の一致: " + "、".join(f"{k} {v}" for k, v in vis["動画の言語と字幕の一致"].value_counts().items()))
     feat = vis["投稿者の特徴"]
     kind = feat.str.extract(r"^(\S+?アカウント)")[0].fillna("不明")
     L.append("- 投稿者の種類: " + "、".join(f"{k} {v}" for k, v in kind.value_counts().items()))
-    ver = feat.str.contains("認証済み|政府認証").sum()
-    L.append(f"- 認証済み（青バッジ・政府認証）: {ver} / {len(vis)}")
+    ver = feat.str.contains("認証済み|政府認証|組織認証").sum()
+    L.append(f"- 認証済み（青バッジ・政府認証・組織認証）: {ver} / {len(vis)}")
 
     def followers(t):
         import re
-        m = re.search(r"フォロワー約([\d.]+)(万)?", t)
+        m = re.search(r"フォロワー約?([\d.]+)(万)?", t)
         return float(m.group(1)) * (10000 if m.group(2) else 1) if m else None
     fo = feat.map(followers).dropna()
     if len(fo):
-        L.append(f"- フォロワー数: 中央値 約{fo.median():,.0f}、1万人以上 {int((fo >= 10000).sum())} / {len(fo)}")
+        L.append(f"- フォロワー数: 中央値 約{fo.median():,.0f}、1万人以上 {int((fo >= 10000).sum())} / {len(fo)}、10万人以上 {int((fo >= 100000).sum())} / {len(fo)}")
     L.append("- 削除・非公開の投稿は、外部の手段でも取得できなかったもの。")
 L.append(f"\n## 手作業確認用サンプル\n\nsamples.csv に {len(samp)} 件（先頭30件は主話題ごとに4件・種42、続く70件は主話題ごとに10件・種43を話題が偏らない順に並べたもの）。"
          f"より多く見るための samples_extra.csv に {len(extra)} 件（主話題ごとに最大 {per} 件、手口の語ごとに最大 {per} 件、種42）。"
