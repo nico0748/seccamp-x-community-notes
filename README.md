@@ -27,7 +27,7 @@ X（旧 Twitter）のコミュニティノート公開データを使った、�
 
 - キーワードによる集計: [summary.md](summary.md)（数値は [counts.csv](counts.csv)）
 - ノート本文を読んで偽情報の「型」を分類した結果（581件）: [types_summary.md](types_summary.md)（1件ごとの判定は [types.csv](types.csv)）
-- 手作業で確認するためのサンプル: [samples.csv](samples.csv)（100件）、より多く見るための [samples_extra.csv](samples_extra.csv)（661件）、表示されたノート全件の一覧 [all_shown_notes.csv](all_shown_notes.csv)（31,866件）。いずれもノートの本文は載せていません。
+- 手作業で確認するためのサンプル: [samples.csv](samples.csv)（100件）、より多く見るための [samples_extra.csv](samples_extra.csv)（661件）、表示されたノート全件の一覧 [all_shown_notes.csv](all_shown_notes.csv)（31,866件）。型分類した581件の元の投稿を確認するための [checklist_types.csv](checklist_types.csv)（samples.csv で確認済みのものを除いた571件）もあります。いずれもノートの本文は載せていません。
 
 ## 限界
 
