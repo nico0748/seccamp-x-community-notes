@@ -28,6 +28,7 @@ X（旧 Twitter）のコミュニティノート公開データを使った、�
 - キーワードによる集計: [summary.md](summary.md)（数値は [counts.csv](counts.csv)）
 - ノート本文を読んで偽情報の「型」を分類した結果（581件）: [types_summary.md](types_summary.md)（1件ごとの判定は [types.csv](types.csv)）
 - 手作業で確認するためのサンプル: [samples.csv](samples.csv)（100件）、より多く見るための [samples_extra.csv](samples_extra.csv)（661件）、表示されたノート全件の一覧 [all_shown_notes.csv](all_shown_notes.csv)（31,866件）。型分類した581件の元の投稿を確認するための [checklist_types.csv](checklist_types.csv)（samples.csv で確認済みのものを除いた571件）もあります。いずれもノートの本文は載せていません。
+- 手作業の列の書き方: 「投稿者の特徴」には @ID と表示名を書かず、種別（個人・公人・報道機関など）、認証の有無、フォロワー数、肩書きの一般名（例: 参議院議員）だけを書きます。メモで別のアカウントに触れるときは「別アカウント」「報道機関」と書きます。型が違うと思ったら、メモに「型が違う：正しい型」と書きます。
 
 ## 限界
 
@@ -56,6 +57,8 @@ python3 -I scripts/types_sample.py data /tmp/types_read.tsv
 ```bash
 python3 -I scripts/types_aggregate.py data .
 ```
+
+手作業の確認を集計に反映するには、最後に `python3 -I scripts/make_checklist.py .` を実行します（`analyze.py` が summary.md を作り直すので、その後に実行してください。埋めた列は消えません）。
 
 `types_sample.py` が書き出す読む用のファイルにはノート本文が入るので、リポジトリの外に置いてください。
 

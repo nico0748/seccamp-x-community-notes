@@ -22,3 +22,32 @@ if out.exists():
         c[m] = c["noteId"].map(prev[m]).fillna("")
 c.to_csv(out, index=False, encoding="utf-8-sig")
 print(len(t), "件のうち確認済みで除いたもの", len(t) - len(c), "→", len(c), "件")
+
+# 埋まった行だけを集計して summary.md に反映する（analyze.py の後に実行する）
+filled = c[c["元の投稿か引用か"] != ""]
+START, END = "<!-- checklist:start -->", "<!-- checklist:end -->"
+L = [START, f"\n## 型分類した投稿の手作業確認（checklist_types.csv、{len(filled)} / {len(c)} 件確認済み）\n"]
+if len(filled):
+    vis = filled[filled["元の投稿か引用か"] != "削除・非公開"]
+    L.append("- 元の投稿か引用か: " + "、".join(f"{k} {v}" for k, v in filled["元の投稿か引用か"].value_counts().items()))
+    if len(vis):
+        L.append(f"- 確認できた {len(vis)} 件の動画の有無: " + "、".join(f"{k} {v}" for k, v in vis["動画の有無"].replace("", "未記入").value_counts().items()))
+        L.append("- 動画の言語と字幕の一致: " + "、".join(f"{k} {v}" for k, v in vis["動画の言語と字幕の一致"].replace("", "未記入").value_counts().items()))
+        L.append(f"- 認証済み（青バッジ・政府認証）: {int(vis['投稿者の特徴'].str.contains('認証済み|政府認証').sum())} / {len(vis)}")
+    L.append("\n主な型ごとの確認状況（メモに「型が違う」と書かれた件数を数える）\n")
+    L.append("| 主な型 | 確認済み | 削除・非公開 | 型が違う |\n|---|---|---|---|")
+    for k, g in filled.groupby("主な型"):
+        L.append(f"| {k} | {len(g)} | {int((g['元の投稿か引用か'] == '削除・非公開').sum())} | {int(g['メモ'].str.contains('型が違う').sum())} |")
+    L.append(f"| 合計 | {len(filled)} | {int((filled['元の投稿か引用か'] == '削除・非公開').sum())} | {int(filled['メモ'].str.contains('型が違う').sum())} |")
+else:
+    L.append("- まだ確認済みの行はない。")
+L.append("\n" + END)
+sm = d / "summary.md"
+text = sm.read_text(encoding="utf-8")
+block = "\n".join(L)
+if START in text:
+    text = text[:text.index(START)] + block + text[text.index(END) + len(END):]
+else:
+    text = text.rstrip("\n") + "\n\n" + block + "\n"
+sm.write_text(text, encoding="utf-8")
+print(f"summary.md に反映: 確認済み {len(filled)} 件")
