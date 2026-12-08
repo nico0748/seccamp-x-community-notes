@@ -161,26 +161,63 @@ L.append(f"\n## 参考: 「ライオン」「動物園から」「逃げ出し�
 for _, row in lion.sample(min(5, len(lion)), random_state=42).iterrows():
     L.append(f"- [{row['noteId']}] {clip(row['summary'])}")
 
-# 確認用サンプル: 話題ごとに偏りなく30件（主話題=最初に該当した話題）
+# 確認用サンプル: 主話題（最初に該当した話題）ごとに PER 件ずつ
+PER = 50  # samples_extra.csv 用
 shown["主話題"] = shown[topic_cols].idxmax(axis=1)
 groups = {t: g for t, g in shown.groupby("主話題")}
-per = 30 // len(groups)
-picked = []
-for t, g in groups.items():
-    picked.append(g.sample(min(per, len(g)), random_state=42))
-picked = pd.concat(picked)
-rest = shown.drop(picked.index)
-if len(picked) < 30:
-    picked = pd.concat([picked, rest.sample(30 - len(picked), random_state=42)])
+per = PER
+picked = pd.concat([g.sample(min(per, len(g)), random_state=42) for t, g in groups.items()])
+for t in TACTICS:  # 手口の語に当たるものも、話題のサンプルと別に最大 PER 件ずつ足す
+    g = shown[shown["手口:" + t]].drop(picked.index, errors="ignore")
+    picked = pd.concat([picked, g.sample(min(per, len(g)), random_state=42)])
+picked = picked[~picked.index.duplicated()]
+
+
+def label_rows(df):
+    return pd.DataFrame({
+        "noteId": df["noteId"],
+        "作成日": pd.to_datetime(df["createdAtMillis"].astype("int64"), unit="ms", utc=True).dt.strftime("%Y-%m-%d"),
+        "主話題": df["主話題"],
+        "話題": df[topic_cols].apply(lambda r: "・".join(c for c in topic_cols if r[c]), axis=1),
+        "手口の語": df[["手口:" + t for t in TACTICS]].apply(lambda r: "・".join(t for t in TACTICS if r["手口:" + t]), axis=1),
+        "理由": df[REASONS].apply(lambda r: "・".join(c.replace("misleading", "") for c in REASONS if r[c]), axis=1),
+        "メディアノート": df["isMediaNote"],
+        "投稿URL": "https://x.com/i/status/" + df["tweetId"],
+    })
+
+
+shown.to_pickle(data_dir / "shown.pkl")  # 型分類用の中間ファイル（ノート本文を含むので data/ に置き、コミットしない）
+
+# 表示されたノート全件の一覧（ノート本文は載せない）
+label_rows(shown).to_csv(out_dir / "all_shown_notes.csv", index=False, encoding="utf-8-sig")
+extra = label_rows(picked).assign(**{"元の投稿か引用か": "", "動画の有無": "", "動画の言語と字幕の一致": "", "投稿者の特徴": "", "メモ": ""})
+extra.to_csv(out_dir / "samples_extra.csv", index=False, encoding="utf-8-sig")
+
+# 手作業用 samples.csv（100件）: 最初の30件（主話題ごとに4件、種42、不足分を無作為に補う）を先頭に残し、
+# 種43で主話題ごとに10件ずつ70件を足す。足す70件は主話題を順番に回して並べ、先頭から見ても話題が偏らないようにする。
+base = pd.concat([g.sample(min(4, len(g)), random_state=42) for t, g in groups.items()])
+if len(base) < 30:
+    base = pd.concat([base, shown.drop(base.index).sample(30 - len(base), random_state=42)])
+pool = shown.drop(base.index)
+add = {t: g.sample(min(10, len(g)), random_state=43) for t, g in pool.groupby("主話題")}
+order = []
+for i in range(10):
+    for t in topic_cols:
+        if t in add and i < len(add[t]):
+            order.append(add[t].iloc[[i]])
+manual = pd.concat([base] + order)
+assert manual.index.is_unique and len(manual) == 100
 samp = pd.DataFrame({
-    "noteId": picked["noteId"],
-    "話題": picked[topic_cols].apply(lambda r: "・".join(c for c in topic_cols if r[c]), axis=1),
-    "理由": picked[REASONS].apply(lambda r: "・".join(c.replace("misleading", "") for c in REASONS if r[c]), axis=1),
-    "投稿URL": "https://x.com/i/status/" + picked["tweetId"],
+    "noteId": manual["noteId"],
+    "話題": manual[topic_cols].apply(lambda r: "・".join(c for c in topic_cols if r[c]), axis=1),
+    "理由": manual[REASONS].apply(lambda r: "・".join(c.replace("misleading", "") for c in REASONS if r[c]), axis=1),
+    "投稿URL": "https://x.com/i/status/" + manual["tweetId"],
     "元の投稿か引用か": "", "動画の有無": "", "動画の言語と字幕の一致": "", "投稿者の特徴": "", "メモ": "",
 })
 samp.to_csv(out_dir / "samples.csv", index=False, encoding="utf-8-sig")
-L.append(f"\n## 手作業確認用サンプル\n\nsamples.csv に {len(samp)} 件（主話題＝最初に該当した話題ごとに {per} 件ずつ、乱数の種 42）。"
+L.append(f"\n## 手作業確認用サンプル\n\nsamples.csv に {len(samp)} 件（先頭30件は主話題ごとに4件・種42、続く70件は主話題ごとに10件・種43を話題が偏らない順に並べたもの）。"
+         f"より多く見るための samples_extra.csv に {len(extra)} 件（主話題ごとに最大 {per} 件、手口の語ごとに最大 {per} 件、種42）。"
+         f"表示されたノート全件の一覧（本文なし）は all_shown_notes.csv（{n_shown:,} 件）。"
          "主話題の内訳: " + "、".join(f"{k} {v}" for k, v in picked["主話題"].value_counts().items()))
 
 # 集計の数値を CSV に
@@ -210,7 +247,7 @@ if len(sys.argv) > 4:  # 的中率確認用（ノート本文を含むのでリ�
         for t in topic_cols:
             g = shown[shown[t]]
             f.write(f"## {t}\n")
-            for _, row in g.sample(min(10, len(g)), random_state=42).iterrows():
+            for _, row in g.sample(min(20, len(g)), random_state=42).iterrows():
                 f.write(f"- {clip(row['summary'], 60)}\n")
 
 (out_dir / "summary.md").write_text("\n".join(L) + "\n", encoding="utf-8")
